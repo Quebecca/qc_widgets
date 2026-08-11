@@ -68,7 +68,7 @@ abstract class Provider
         string $orderField,
         int $limit,
         string $orderType,
-        LocalizationUtility $localizationUtility = null
+        ?LocalizationUtility $localizationUtility = null
     ){
         $this->localizationUtility = $localizationUtility ?? GeneralUtility::makeInstance(LocalizationUtility::class);
         $this->table = $table;

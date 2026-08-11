@@ -12,9 +12,9 @@
  ***/
 namespace Qc\QcWidgets\Widgets\LastCreatedPages\Provider;
 
-use Doctrine\DBAL\Driver\Exception;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception;
 use Qc\QcWidgets\Widgets\ListOfPagesProvider;
-use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -29,7 +29,7 @@ class LastCreatedPagesProviderImp extends ListOfPagesProvider
     )
     {
         parent::__construct($table,$orderField,$limit, $orderType);
-        $tsConfigLimit = intval($this->userTS['qcWidgets.']['lastCreatedPages.']['limit']);
+        $tsConfigLimit = intval($this->userTS['qcWidgets.']['lastCreatedPages.']['limit'] ?? 0);
         if($tsConfigLimit && $tsConfigLimit > 0){
             $this->limit = $tsConfigLimit;
         }
@@ -39,31 +39,42 @@ class LastCreatedPagesProviderImp extends ListOfPagesProvider
      * This function returns the array of records after rendering results from the database
      * @return array
      * @throws Exception
-     * @throws \Doctrine\DBAL\Exception
      */
     public function getItems(): array
     {
         $membersUid = [];
         // get groups
         $groupsUid = GeneralUtility::trimExplode(',', $GLOBALS['BE_USER']->user['usergroup']);
-        // get uid of members
+        // get uid of members using QueryBuilder instead of raw SQL
         foreach ($groupsUid as $groupUid){
-            // Returns an array with UID records of all user NOT DELETED sorted by their username
-            $data =  BackendUtility::getUserNames('uid', "AND usergroup LIKE  '%$groupUid%'  AND disable = 0");
-            foreach($data as $key => $val){
-                // if a user is present in two groups, we will have duplicated user uids
-                // prevent the duplicated users uid
-                if(!in_array($key, $membersUid)){
-                    $membersUid[] = $key;
+            $queryBuilder = $this->generateQueryBuilder('be_users');
+            $queryBuilder->getRestrictions()->removeAll();
+            $rows = $queryBuilder
+                ->select('uid')
+                ->from('be_users')
+                ->where(
+                    $queryBuilder->expr()->inSet('usergroup', $queryBuilder->createNamedParameter($groupUid)),
+                    $queryBuilder->expr()->eq('disable', 0),
+                    $queryBuilder->expr()->eq('deleted', 0)
+                )
+                ->executeQuery()
+                ->fetchAllAssociative();
+            foreach ($rows as $row) {
+                if (!in_array($row['uid'], $membersUid)) {
+                    $membersUid[] = $row['uid'];
                 }
             }
+        }
+
+        if (empty($membersUid)) {
+            return [];
         }
 
         $historyQueryBuilder = $this->generateQueryBuilder("sys_history");
         $historyConstraints = [
             $historyQueryBuilder->expr()->and(
                 $historyQueryBuilder->expr()->eq('tablename', $historyQueryBuilder->createNamedParameter("pages")),
-                $historyQueryBuilder->expr()->in('userid', $historyQueryBuilder->createNamedParameter($membersUid,  Connection::PARAM_INT_ARRAY)),
+                $historyQueryBuilder->expr()->in('userid', $historyQueryBuilder->createNamedParameter($membersUid, ArrayParameterType::INTEGER)),
                 $historyQueryBuilder->expr()->eq('actiontype', $historyQueryBuilder->createNamedParameter(RecordHistoryStore::ACTION_ADD, Connection::PARAM_INT))
             )
            ];
@@ -74,22 +85,20 @@ class LastCreatedPagesProviderImp extends ListOfPagesProvider
             $pagesUids[] = $result['recuid'];
         }
 
+        if (empty($pagesUids)) {
+            return [];
+        }
+
         // return results
         $queryBuilder = $this->generateQueryBuilder($this->table);
-        $constraints = [];
-        if(!empty($membersUid)){
-            $constraints = [
-                $queryBuilder->expr()->and(
-                    $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pagesUids,  Connection::PARAM_INT_ARRAY)),
-                    $queryBuilder->expr()->eq('t3ver_wsid', 0),
-                    $queryBuilder->expr()->eq('deleted', 0)
-                )
-            ];
-        }
+        $constraints = [
+            $queryBuilder->expr()->and(
+                $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pagesUids, ArrayParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0),
+                $queryBuilder->expr()->eq('deleted', 0)
+            )
+        ];
         $result = $this->renderData($queryBuilder,$constraints);
         return $this->dataMap($result);
-
     }
-
-
 }

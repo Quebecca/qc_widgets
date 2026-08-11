@@ -1,13 +1,5 @@
 services:
 
-  _defaults:
-    autowire: true
-    autoconfigure: true
-    public: false
-
-  Qc\QcWidgets\:
-    resource: '../Classes/*'
-
   dashboard.provider.recentlyModifiedContent:
     class: 'Qc\QcWidgets\Widgets\RecentlyModifiedContent\Provider\RecentlyModifiedContentProviderImp'
     arguments:

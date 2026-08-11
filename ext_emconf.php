@@ -10,10 +10,10 @@ $EM_CONF[$_EXTKEY] = [
     'category' => 'module',
     'constraints' => [
         'depends' => [
-            'typo3' => '13.4.0-13.9.99',
-            'fluid_styled_content' => '13.4.0-13.9.99',
-            'rte_ckeditor' => '13.4.0-13.9.99',
-            'workspaces' => '13.4.0-13.9.99'
+            'typo3' => '13.4.0-14.9.99',
+            'fluid_styled_content' => '13.4.0-14.9.99',
+            'rte_ckeditor' => '13.4.0-14.9.99',
+            'workspaces' => '13.4.0-14.9.99'
         ],
         'conflicts' => [
         ],

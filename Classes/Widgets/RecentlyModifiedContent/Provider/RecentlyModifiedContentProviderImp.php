@@ -13,12 +13,11 @@
 
 namespace Qc\QcWidgets\Widgets\RecentlyModifiedContent\Provider;
 
-use Doctrine\DBAL\Driver\Exception;
+use Doctrine\DBAL\Exception;
 use Qc\QcWidgets\Widgets\Provider;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
-use TYPO3\CMS\Core\Domain\Repository\PageRepository;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Workspaces\Service\WorkspaceService;
@@ -31,26 +30,20 @@ class RecentlyModifiedContentProviderImp extends Provider
      */
     protected WorkspaceService $workspaceService;
 
-    /**
-     * @var PageRepository
-     */
-    protected $pagesRepository;
-
     public function __construct(
         string $table,
         string $orderField,
         int $limit,
         string $orderType,
-        WorkspaceService $workspaceService = null
+        ?WorkspaceService $workspaceService = null
     )
     {
         parent::__construct($table,$orderField,$limit,$orderType);
-        $this->pagesRepository = $pagesRepository ?? GeneralUtility::makeInstance(PageRepository::class);
         if(ExtensionManagementUtility::isLoaded('workspaces')) {
             $this->workspaceService = $workspaceService ?? GeneralUtility::makeInstance(WorkspaceService::class);
         }
         // get the limit value from the tsconfig
-        $tsConfigLimit = intval($this->userTS['qcWidgets.']['recentlyModifiedContent.']['limit']);
+        $tsConfigLimit = intval($this->userTS['qcWidgets.']['recentlyModifiedContent.']['limit'] ?? 0);
         if($tsConfigLimit && $tsConfigLimit > 0){
             $this->limit = $tsConfigLimit;
         }
@@ -91,7 +84,7 @@ class RecentlyModifiedContentProviderImp extends Provider
                 'uid' => $item['uid'],
                 'cType' => $item['cType'],
                 'pid' => $item['pid'],
-                'pageTitle' => $this->pagesRepository->getPage($item['pid'])['title'] ?? '',
+                'pageTitle' => $this->getPageTitle($item['pid']),
                 'header' => $item['header'],
                 'bodytext' => strip_tags($item['bodytext']),
                 'tstamp' =>  date("Y-m-d H:i:s", $item['tstamp']),
@@ -100,6 +93,22 @@ class RecentlyModifiedContentProviderImp extends Provider
             ];
         }
         return $result;
+    }
+
+    /**
+     * Get the page title by uid using QueryBuilder
+     */
+    protected function getPageTitle(int $pid): string
+    {
+        $queryBuilder = $this->generateQueryBuilder('pages');
+        $queryBuilder->getRestrictions()->removeAll();
+        $row = $queryBuilder
+            ->select('title')
+            ->from('pages')
+            ->where($queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($pid, Connection::PARAM_INT)))
+            ->executeQuery()
+            ->fetchAssociative();
+        return $row['title'] ?? '';
     }
 
 

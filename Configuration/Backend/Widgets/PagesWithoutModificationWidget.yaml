@@ -1,13 +1,5 @@
 services:
 
-  _defaults:
-    autowire: true
-    autoconfigure: true
-    public: false
-
-  Qc\QcWidgets\:
-    resource: '../Classes/*'
-
   dashboard.provider.pagesWithoutModification:
     class: 'Qc\QcWidgets\Widgets\PagesWithoutModification\Provider\PagesWithoutModificationProviderImp'
     arguments:

@@ -13,7 +13,8 @@
 
 namespace Qc\QcWidgets\Widgets\LastModifiedPages\Provider;
 
-use Doctrine\DBAL\Driver\Exception;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception;
 use Qc\QcWidgets\Widgets\ListOfPagesProvider;
 use TYPO3\CMS\Core\Database\Connection;
 
@@ -29,7 +30,7 @@ class LastModifiedPagesProviderImp extends ListOfPagesProvider
     {
         parent::__construct($table,$orderField,$limit,$orderType);
         // control the limit value, if the user has already specified a value for limiting the results
-        $tsConfigLimit = intval($this->userTS['qcWidgets.']['lastModifiedPages.']['limit']);
+        $tsConfigLimit = intval($this->userTS['qcWidgets.']['lastModifiedPages.']['limit'] ?? 0);
         if($tsConfigLimit && $tsConfigLimit > 0){
             $this->limit = $tsConfigLimit;
         }
@@ -59,7 +60,7 @@ class LastModifiedPagesProviderImp extends ListOfPagesProvider
 
         $constraints = [
             $queryBuilder->expr()->and(
-                 $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pagesUids,  Connection::PARAM_INT_ARRAY)),
+                 $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pagesUids, ArrayParameterType::INTEGER)),
                  $queryBuilder->expr()->eq('t3ver_wsid', 0),
                  $queryBuilder->expr()->eq('deleted', 0)
              )
