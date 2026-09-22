@@ -1,4 +1,8 @@
 services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
 
   dashboard.provider.listOfMembers:
     class: 'Qc\QcWidgets\Widgets\ListOfMembers\Provider\ListOfMembersProviderImp'

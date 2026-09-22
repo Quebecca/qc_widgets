@@ -1,4 +1,8 @@
 services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
 
   dashboard.provider.lastCreatedPages:
     class: 'Qc\QcWidgets\Widgets\LastCreatedPages\Provider\LastCreatedPagesProviderImp'
