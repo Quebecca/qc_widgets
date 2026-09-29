@@ -1,12 +1,8 @@
 services:
-
   _defaults:
     autowire: true
     autoconfigure: true
     public: false
-
-  Qc\QcWidgets\:
-    resource: '../Classes/*'
 
   dashboard.provider.workspacePreviews:
     class: 'Qc\QcWidgets\Widgets\WorkspacePreviews\Provider\WorkspacePreviewProviderImp'

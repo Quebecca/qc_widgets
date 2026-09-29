@@ -1,3 +1,13 @@
+services:
+
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  Qc\QcWidgets\:
+    resource: '../Classes/*'
+
 imports:
   - { resource: Backend/Widgets/ListOfMembersWidget.yaml }
   - { resource: Backend/Widgets/LastModifiedPagesWidget.yaml }

@@ -12,7 +12,7 @@
  ***/
 namespace Qc\QcWidgets\Widgets;
 
-use Doctrine\DBAL\Driver\Exception;
+use Doctrine\DBAL\Exception;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 
 abstract class ListOfPagesProvider extends Provider

@@ -31,7 +31,7 @@ class WorkspacePreviewProviderImp extends Provider
         string $orderField,
         int $limit,
         string $orderType,
-        WorkspaceService $workspaceService = null
+        ?WorkspaceService $workspaceService = null
     )
     {
         parent::__construct($table,$orderField,$limit,$orderType);

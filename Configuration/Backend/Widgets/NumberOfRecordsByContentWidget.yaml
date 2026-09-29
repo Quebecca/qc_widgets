@@ -1,12 +1,8 @@
 services:
-
   _defaults:
     autowire: true
     autoconfigure: true
     public: false
-
-  Qc\QcWidgets\:
-    resource: '../Classes/*'
 
   dashboard.provider.numberOfRecordsByContentType:
     class: 'Qc\QcWidgets\Widgets\NumberOfRecordsByContentType\Provider\NumberOfRecordsByContentTypeProviderImp'

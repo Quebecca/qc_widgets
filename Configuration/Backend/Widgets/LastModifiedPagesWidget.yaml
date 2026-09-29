@@ -1,12 +1,8 @@
 services:
-
   _defaults:
     autowire: true
     autoconfigure: true
     public: false
-
-  Qc\QcWidgets\:
-    resource: '../Classes/*'
 
   dashboard.provider.lastModifiedPages:
     class: 'Qc\QcWidgets\Widgets\LastModifiedPages\Provider\LastModifiedPagesProviderImp'
