@@ -14,10 +14,11 @@
 namespace Qc\QcWidgets\Widgets\ListOfMembers\Provider;
 
 use Doctrine\DBAL\Exception;
+use Qc\QcWidgets\Domain\Repository\BackendUserGroupRepository;
+use Qc\QcWidgets\Domain\Repository\BackendUserRepository;
 use Qc\QcWidgets\Widgets\ListOfMembers\Provider\Entities\ListOfMemebers;
 use Qc\QcWidgets\Widgets\ListOfMembers\Provider\Entities\Member;
 use Qc\QcWidgets\Widgets\Provider;
-use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class ListOfMembersProviderImp extends Provider
@@ -32,20 +33,35 @@ class ListOfMembersProviderImp extends Provider
      */
     private int $numberOfUsers = 0;
 
+    /**
+     * @var BackendUserRepository
+     */
+    protected BackendUserRepository $backendUserRepository;
+
+    /**
+     * @var BackendUserGroupRepository
+     */
+    protected BackendUserGroupRepository $backendUserGroupRepository;
+
     public function __construct(
         string $table,
         string $orderField,
         int $limit,
-        string $orderType
+        string $orderType,
+        ?BackendUserRepository $backendUserRepository = null,
+        ?BackendUserGroupRepository $backendUserGroupRepository = null
     )
     {
         parent::__construct($table, $orderField, $limit, $orderType);
+        $this->backendUserRepository = $backendUserRepository ?? GeneralUtility::makeInstance(BackendUserRepository::class);
+        $this->backendUserGroupRepository = $backendUserGroupRepository ?? GeneralUtility::makeInstance(BackendUserGroupRepository::class);
         // check if the current user is admin
         if ($GLOBALS['BE_USER']->isAdmin()) {
             $this->setWidgetTitle($this->localizationUtility->translate(self::LANG_FILE . 'listOfAdminsMembers'));
         } else {
             $this->setWidgetTitle($this->localizationUtility->translate(self::LANG_FILE . 'listOfMyTeamsMembers'));
         }
+
     }
 
     /**
@@ -101,14 +117,7 @@ class ListOfMembersProviderImp extends Provider
      */
     protected function getGroupTitle(int $groupUid): string
     {
-        $queryBuilder = $this->generateQueryBuilder('be_groups');
-        $row = $queryBuilder
-            ->select('title')
-            ->from('be_groups')
-            ->where($queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($groupUid, Connection::PARAM_INT)))
-            ->executeQuery()
-            ->fetchAssociative();
-        return $row['title'] ?? '';
+        return $this->backendUserGroupRepository->findTitle($groupUid);
     }
 
     /**
@@ -117,17 +126,7 @@ class ListOfMembersProviderImp extends Provider
      */
     protected function fetchUsers(array $conditions): array
     {
-        $queryBuilder = $this->generateQueryBuilder('be_users');
-        $queryBuilder->getRestrictions()->removeAll();
-        $queryBuilder->select('uid', 'username', 'realName', 'email', 'lastlogin')
-            ->from('be_users')
-            ->where($queryBuilder->expr()->eq('deleted', 0));
-
-        foreach ($conditions as $field => $value) {
-            $queryBuilder->andWhere($queryBuilder->expr()->eq($field, $queryBuilder->createNamedParameter($value, Connection::PARAM_INT)));
-        }
-
-        $rows = $queryBuilder->executeQuery()->fetchAllAssociative();
+        $rows = $this->backendUserRepository->findUsersByConditions($conditions);
         $users = [];
         foreach ($rows as $item) {
             $this->numberOfUsers++;
@@ -142,19 +141,7 @@ class ListOfMembersProviderImp extends Provider
      */
     protected function fetchUsersByGroup(int $groupUid): array
     {
-        $queryBuilder = $this->generateQueryBuilder('be_users');
-        $queryBuilder->getRestrictions()->removeAll();
-        $rows = $queryBuilder
-            ->select('uid', 'username', 'realName', 'email', 'lastlogin')
-            ->from('be_users')
-            ->where(
-                $queryBuilder->expr()->inSet('usergroup', $queryBuilder->createNamedParameter($groupUid)),
-                $queryBuilder->expr()->eq('disable', 0),
-                $queryBuilder->expr()->eq('deleted', 0)
-            )
-            ->executeQuery()
-            ->fetchAllAssociative();
-
+        $rows = $this->backendUserRepository->findActiveUsersByGroup($groupUid);
         $users = [];
         foreach ($rows as $item) {
             $this->numberOfUsers++;
@@ -171,17 +158,7 @@ class ListOfMembersProviderImp extends Provider
      */
     public function getSubGroupsUid($groupUid): array
     {
-        $queryBuilder = $this->generateQueryBuilder('be_groups');
-        $result = $queryBuilder
-            ->select('subgroup')
-            ->from('be_groups')
-            ->where($queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter((int)$groupUid, Connection::PARAM_INT)))
-            ->executeQuery()
-            ->fetchOne();
-        if (empty($result)) {
-            return [];
-        }
-        return GeneralUtility::trimExplode(',', $result, true);
+        return $this->backendUserGroupRepository->findSubGroupUids($groupUid);
     }
 
     /**

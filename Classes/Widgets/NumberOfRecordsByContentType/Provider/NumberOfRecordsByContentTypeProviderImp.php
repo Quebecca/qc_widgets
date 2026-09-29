@@ -13,9 +13,10 @@
 namespace Qc\QcWidgets\Widgets\NumberOfRecordsByContentType\Provider;
 
 use Doctrine\DBAL\Exception;
+use Qc\QcWidgets\Utility\QueryBuilderHelper;
 use Qc\QcWidgets\Widgets\Provider;
-use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
+use TYPO3\CMS\Core\Utility\DebugUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Utility\LocalizationUtility;
 
@@ -62,8 +63,9 @@ class NumberOfRecordsByContentTypeProviderImp extends Provider
     {
         $tables = GeneralUtility::trimExplode(',', $this->getTsConfig('', 'fromTable'), true);
         $data = [];
+
         foreach ($tables as $table) {
-            if (!$this->checkIfTableExists($table)) {
+            if (!QueryBuilderHelper::tableExists($table)) {
                 continue;
             }
             $columns = $this->getAvailableColumns($table);
@@ -126,38 +128,23 @@ class NumberOfRecordsByContentTypeProviderImp extends Provider
      */
     protected function getAvailableColumns(string $table): array
     {
-        $connection = GeneralUtility::makeInstance(ConnectionPool::class)
-            ->getConnectionForTable($table);
-        $schemaManager = $connection->createSchemaManager();
-        $tableColumns = $schemaManager->introspectTable($table)->getColumns();
-        $columnNames = [];
-        foreach ($tableColumns as $column) {
-            $columnNames[] = $column->getName();
-        }
+        $columnNames = QueryBuilderHelper::getAvailableColumns($table);
         // Add virtual 'totalRecords' marker
         $columnNames[] = 'totalRecords';
         return $columnNames;
     }
 
     /**
-     * Count records with optional additional constraints from TSconfig
+     * Count records with optional additional constraints from TSconfig.
+     * Delegates the generic counting to QueryBuilderHelper and only keeps
+     * the widget specific filter constraints here.
      * @throws Exception
      */
     protected function countRecords(string $tableName, array $additionalConstraints): int
     {
-        $queryBuilder = $this->generateQueryBuilder($tableName);
-        $queryBuilder->getRestrictions()->removeAll();
-        $queryBuilder->count('*')->from($tableName);
+        $additionalConstraints[] = fn(QueryBuilder $queryBuilder) => $this->applyFilterConstraints($queryBuilder, $tableName);
 
-        // Apply additional constraints
-        foreach ($additionalConstraints as $constraint) {
-            $queryBuilder->andWhere($constraint);
-        }
-
-        // Apply filter constraints (excludeDisabledItems, excludeHiddenItems, deleted)
-        $this->applyFilterConstraints($queryBuilder, $tableName);
-
-        return (int)$queryBuilder->executeQuery()->fetchOne();
+        return QueryBuilderHelper::countRecords($tableName, $additionalConstraints);
     }
 
     /**
@@ -166,66 +153,39 @@ class NumberOfRecordsByContentTypeProviderImp extends Provider
      */
     protected function countRecordsWithDateConstraint(string $tableName, string $dateColumn, int $sinceTimestamp): int
     {
-        $queryBuilder = $this->generateQueryBuilder($tableName);
-        $queryBuilder->getRestrictions()->removeAll();
-        $queryBuilder->count('*')->from($tableName);
-
-        $queryBuilder->andWhere(
-            $queryBuilder->expr()->gt(
-                $dateColumn,
-                $queryBuilder->createNamedParameter($sinceTimestamp, \TYPO3\CMS\Core\Database\Connection::PARAM_INT)
-            )
+        return QueryBuilderHelper::countRecordsWithDateConstraint(
+            $tableName,
+            $dateColumn,
+            $sinceTimestamp,
+            [fn(QueryBuilder $queryBuilder) => $this->applyFilterConstraints($queryBuilder, $tableName)]
         );
-
-        // Apply filter constraints
-        $this->applyFilterConstraints($queryBuilder, $tableName);
-
-        return (int)$queryBuilder->executeQuery()->fetchOne();
     }
 
     /**
-     * Apply TSconfig-based filter constraints (disabled, hidden, deleted)
+     * Apply TSconfig-based filter constraints (disabled, hidden, deleted).
+     * Returns a composite expression so it can be plugged into the shared
+     * QueryBuilderHelper::countRecords() as a constraint.
      * @throws Exception
      */
-    protected function applyFilterConstraints(QueryBuilder $queryBuilder, string $tableName): void
+    protected function applyFilterConstraints(QueryBuilder $queryBuilder, string $tableName)
     {
-        $columns = $this->getAvailableColumns($tableName);
-
-        // excludeDisabledItems
+        // Read this widget's TSconfig flags (default: exclude) and let the
+        // shared helper build the actual column-aware expressions. Deleted
+        // records are always excluded.
         $excludeDisabled = $this->getTsConfig('filter', 'excludeDisabledItems') != null
-            ? intval($this->getTsConfig('filter', 'excludeDisabledItems'))
-            : 1;
-        if ($excludeDisabled == 1) {
-            if (in_array('disabled', $columns)) {
-                $queryBuilder->andWhere($queryBuilder->expr()->eq('disabled', 0));
-            } elseif (in_array('disable', $columns)) {
-                $queryBuilder->andWhere($queryBuilder->expr()->eq('disable', 0));
-            }
-        }
-
-        // excludeHiddenItems
+            ? (bool)intval($this->getTsConfig('filter', 'excludeDisabledItems'))
+            : true;
         $excludeHidden = $this->getTsConfig('filter', 'excludeHiddenItems') != null
-            ? intval($this->getTsConfig('filter', 'excludeHiddenItems'))
-            : 1;
-        if ($excludeHidden == 1 && in_array('hidden', $columns)) {
-            $queryBuilder->andWhere($queryBuilder->expr()->eq('hidden', 0));
-        }
+            ? (bool)intval($this->getTsConfig('filter', 'excludeHiddenItems'))
+            : true;
 
-        // Always exclude deleted records
-        if (in_array('deleted', $columns)) {
-            $queryBuilder->andWhere($queryBuilder->expr()->eq('deleted', 0));
-        }
-    }
-
-    /**
-     * Check if a table exists in the database
-     * @throws Exception
-     */
-    protected function checkIfTableExists(string $tableName): bool
-    {
-        $connection = GeneralUtility::makeInstance(ConnectionPool::class)
-            ->getConnectionForTable($tableName);
-        return $connection->createSchemaManager()->tablesExist($tableName);
+        return QueryBuilderHelper::buildFilterConstraints(
+            $queryBuilder,
+            $tableName,
+            $excludeDisabled,
+            $excludeHidden,
+            true
+        );
     }
 
     /**
